@@ -1,0 +1,789 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A1 Dancer — ダンス作成</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #ffffff; --ink: #1d1d1f; --mute: #6b6b70; --line: #e2e0db;
+    --accent: #c2662d; --accent-ink: #fff; --ok: #2f7d4f; --bad: #b3261e; --warn: #9a6700;
+    --bed: #3a3a3c; --head: #8e8e93; --safe: rgba(47,125,79,.14); --safe-line: rgba(47,125,79,.6);
+    --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161617; --panel: #1f1f21; --ink: #ececee; --mute: #9a9aa0; --line: #333336;
+      --accent: #e0864a; --accent-ink: #111; --ok: #5cc08a; --bad: #ff6b60; --warn: #e0b54a;
+      --bed: #4a4a4e; --head: #6e6e74; --safe: rgba(92,192,138,.12); --safe-line: rgba(92,192,138,.6);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 14px/1.55 system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif; }
+  header { padding: 14px 20px 10px; display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0; letter-spacing: .02em; }
+  header .sub { color: var(--mute); font-size: 13px; flex: 1; min-width: 240px; }
+  header select.lang { width: auto; }
+  header a.navlink { color: var(--accent); font-size: 13px; text-decoration: none; font-weight: 600; }
+  footer { padding: 0 20px 20px; color: var(--mute); font-size: 12px; }
+  main { display: grid; grid-template-columns: minmax(330px, 410px) 1fr; gap: 14px; padding: 0 20px 24px; align-items: start; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
+  section h2 { font-size: 13px; margin: 0 0 8px; color: var(--mute); font-weight: 600; letter-spacing: .04em; }
+  .row { display: grid; grid-template-columns: 112px 1fr; align-items: center; gap: 6px 10px; margin: 6px 0; }
+  .row label { color: var(--ink); }
+  .hint { color: var(--mute); font-size: 12px; }
+  input[type=number], input[type=text], select { width: 100%; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px;
+    background: var(--bg); color: var(--ink); font: inherit; }
+  input[type=number] { font-variant-numeric: tabular-nums; }
+  input[type=file] { max-width: 100%; min-width: 0; font-size: 12px; }
+  .inline { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .inline > input[type=number] { width: 90px; }
+  button { font: inherit; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; }
+  button:hover { border-color: var(--mute); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button.small { padding: 2px 7px; font-size: 12px; }
+  .palette { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); cursor: pointer; font-size: 12px; user-select: none; }
+  .chip .dot { width: 10px; height: 10px; border-radius: 50%; }
+  .chip.sel { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink) inset; }
+  .bars { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
+  .bar { height: 30px; border-radius: 5px; font-size: 10px; display: flex; align-items: flex-end; justify-content: flex-start; padding: 2px 4px; color: #fff;
+    cursor: pointer; position: relative; text-shadow: 0 1px 1px rgba(0,0,0,.35); overflow: hidden; white-space: nowrap; }
+  .bar.now { outline: 2px solid var(--ink); outline-offset: 1px; }
+  .msgs { margin: 8px 0 0; padding: 0; list-style: none; font-size: 13px; }
+  .msgs li { padding: 3px 0; }
+  .msgs .bad { color: var(--bad); }
+  .msgs .warn { color: var(--warn); }
+  .msgs .ok { color: var(--ok); }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 4px 0 8px; }
+  .stat { background: var(--bg); border-radius: 8px; padding: 6px 8px; }
+  .stat b { display: block; font-size: 16px; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 11px; color: var(--mute); }
+  canvas { width: 100%; height: 330px; display: block; border-radius: 8px; background: var(--bg); }
+  .views { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
+  @media (max-width: 1200px) { .views { grid-template-columns: 1fr; } }
+  .transport { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .transport input[type=range] { flex: 1; min-width: 160px; }
+  .time { font-variant-numeric: tabular-nums; min-width: 120px; color: var(--mute); }
+  .cuebtn { font-size: 20px; padding: 18px 26px; border-radius: 14px; }
+  .note { font-size: 12px; color: var(--mute); margin: 6px 0 0; }
+  .note.warnbox { color: var(--warn); }
+  details summary { cursor: pointer; color: var(--mute); font-size: 13px; }
+  pre.gcode { max-height: 260px; overflow: auto; background: var(--bg); padding: 8px; border-radius: 6px; font-size: 11.5px; margin: 8px 0 0; }
+  .steps { margin: 4px 0 0; padding-left: 20px; }
+  .steps li { margin: 3px 0; }
+  .big { font-size: 28px; font-variant-numeric: tabular-nums; font-weight: 600; }
+</style>
+</head>
+<body>
+<header>
+  <h1 data-i18n="title">A1 Dancer — ダンス作成</h1>
+  <span class="sub" data-i18n="sub"></span>
+  <a href="rec.html" class="navlink" data-i18n="nav_rec"></a>
+  <select id="lang" class="lang" aria-label="Language / 言語"><option value="ja">日本語</option><option value="en">English</option></select>
+</header>
+<main>
+  <div class="col">
+    <section>
+      <h2 data-i18n="s1"></h2>
+      <div class="row"><label for="figure" data-i18n="figure"></label><select id="figure"></select></div>
+      <div class="row"><label for="z_nom">Z_nom (mm)</label>
+        <div><input id="z_nom" type="number" step="0.1" data-i18n-ph="znom_ph"><div class="hint" id="znomHint"></div></div></div>
+      <div class="row"><label for="x_base">X_base (mm)</label><input id="x_base" type="number" step="0.5" value="128"></div>
+    </section>
+
+    <section>
+      <h2><span data-i18n="s2"></span> <button class="small" id="resetAmp" style="float:right" data-i18n="resetAmp"></button></h2>
+      <div class="row"><label for="x_amp" data-i18n="x_amp"></label><div><input id="x_amp" type="number" step="0.5"><div class="hint" id="h_x_amp"></div></div></div>
+      <div class="row"><label for="z_amp" data-i18n="z_amp"></label><div><input id="z_amp" type="number" step="0.5"><div class="hint" id="h_z_amp"></div></div></div>
+      <div class="row"><label for="x_feed" data-i18n="x_feed"></label><div><input id="x_feed" type="number" step="100"><div class="hint" id="h_x_feed"></div></div></div>
+      <div class="row"><label for="z_feed" data-i18n="z_feed"></label><div><input id="z_feed" type="number" step="50"><div class="hint" id="h_z_feed"></div></div></div>
+      <div class="row"><label for="acc" data-i18n="acc"></label><div><input id="acc" type="number" step="100"><div class="hint" id="h_acc"></div></div></div>
+      <p class="note" data-i18n="rec_note"></p>
+      <label class="inline hint" style="margin-top:6px"><input type="checkbox" id="accelAware" checked> <span data-i18n="accelAware"></span></label>
+    </section>
+
+    <section>
+      <h2 data-i18n="s3"></h2>
+      <div class="row"><label for="audio" data-i18n="audio"></label><input id="audio" type="file" accept="audio/*"></div>
+      <div class="hint" id="audioInfo" data-i18n="audio_info"></div>
+      <div class="row"><label for="bpm">BPM</label>
+        <div class="inline"><input id="bpm" type="number" step="0.1" value="110">
+          <button class="small" data-bpm="0.5">×½</button><button class="small" data-bpm="2">×2</button>
+          <button class="small" id="tap" data-i18n="tap"></button></div></div>
+      <div class="row"><label for="first" data-i18n="first"></label>
+        <div class="inline"><input id="first" type="number" step="0.01" value="0">
+          <button class="small" data-shift="-1" data-i18n="beat_minus"></button><button class="small" data-shift="1" data-i18n="beat_plus"></button></div></div>
+      <div class="row"><label for="bars" data-i18n="bars"></label>
+        <div class="inline"><input id="bars" type="number" min="1" max="200" value="16">
+          <label class="hint inline"><input type="checkbox" id="barsAuto" checked> <span data-i18n="barsAuto"></span></label></div></div>
+    </section>
+
+    <section>
+      <h2 data-i18n="s4"></h2>
+      <div class="palette" id="palette"></div>
+      <div class="bars" id="barsGrid"></div>
+      <div class="inline" style="margin-top:8px">
+        <button class="small" id="randomize" data-i18n="randomize"></button>
+        <span class="hint">seed</span><input id="seed" type="number" value="1" style="width:70px">
+        <button class="small" id="fillAll" data-i18n="fillAll"></button>
+      </div>
+      <p class="note" data-i18n="paint_note"></p>
+    </section>
+  </div>
+
+  <div class="col">
+    <section>
+      <h2 data-i18n="preview"></h2>
+      <div class="views">
+        <canvas id="side" height="330"></canvas>
+        <canvas id="envc" height="330"></canvas>
+      </div>
+      <div class="transport">
+        <button class="primary" id="play"></button>
+        <button id="stop" aria-label="Stop">■</button>
+        <input type="range" id="scrub" min="0" max="1000" value="0">
+        <span class="time" id="time">0.0 / 0.0 s</span>
+        <span class="hint" id="nowMove"></span>
+      </div>
+    </section>
+
+    <section>
+      <h2 data-i18n="s5"></h2>
+      <div class="stats">
+        <div class="stat"><b id="sTime">–</b><span data-i18n="st_time"></span></div>
+        <div class="stat"><b id="sBars">–</b><span data-i18n="st_bars"></span></div>
+        <div class="stat"><b id="sLines">–</b><span data-i18n="st_lines"></span></div>
+        <div class="stat"><b id="sClip">–</b><span data-i18n="st_clip"></span></div>
+      </div>
+      <div class="row"><label for="lead_in" data-i18n="lead_in"></label>
+        <div class="inline"><input id="lead_in" type="number" step="0.5" value="5"> <span data-i18n="sec"></span>
+          <label class="hint inline"><input type="checkbox" id="cue" checked> <span data-i18n="cue"></span></label></div></div>
+      <ul class="msgs" id="msgs"></ul>
+      <div class="inline" style="margin-top:8px">
+        <button class="primary" id="dlDance" data-i18n="dlDance"></button>
+        <button id="dlSetup" data-i18n="dlSetup"></button>
+      </div>
+      <p class="note warnbox" data-i18n="sd_note"></p>
+      <details><summary data-i18n="show_gcode"></summary><pre class="gcode" id="gcode"></pre></details>
+    </section>
+
+    <section>
+      <h2 data-i18n="live"></h2>
+      <ol class="steps hint">
+        <li data-i18n-html="step1"></li>
+        <li data-i18n-html="step2"></li>
+        <li data-i18n-html="step3"></li>
+        <li data-i18n-html="step4"></li>
+      </ol>
+      <div class="inline" style="margin:10px 0">
+        <button class="primary cuebtn" id="cueBtn"></button>
+        <div><div class="big" id="liveClock">—</div><div class="hint" data-i18n="live_clock"></div></div>
+      </div>
+      <div class="row"><label for="offset" data-i18n="offset"></label>
+        <div class="inline"><input id="offset" type="number" step="10" value="0">
+          <span class="hint" data-i18n="offset_hint"></span></div></div>
+    </section>
+  </div>
+</main>
+<footer data-i18n="privacy"></footer>
+
+<script src="i18n.js"></script>
+<script src="dance_core.js"></script>
+<script>
+(() => {
+  'use strict';
+  const D = window.A1Dance;
+  const I = window.A1I18N, t = I.t;
+  const en = () => I.lang === 'en';
+  const mLabel = (m) => (en() ? m.label_en : m.label);
+  const mDesc = (m) => (en() ? m.desc_en : m.desc);
+  const $ = (id) => document.getElementById(id);
+  const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+  // ---------- 状態 ----------
+  const S = {
+    seq: [], paint: 'sway',
+    audio: null, audioName: '', duration: 0,
+    res: null, params: null, ok: false,
+    play: null,   // {mode:'preview'|'live', ctxStart, tauStart, src, clicks}
+    tau: -1,      // 停止中に表示しているダンス時刻
+    taps: [],
+  };
+  let actx = null;
+  const ctx = () => (actx ||= new (window.AudioContext || window.webkitAudioContext)());
+
+  // ---------- 入力 ----------
+  const numIds = ['z_nom', 'x_base', 'x_amp', 'z_amp', 'x_feed', 'z_feed', 'acc', 'bpm', 'first', 'bars', 'seed', 'lead_in', 'offset'];
+  const STORE = 'a1dancer.web.v1';
+
+  function renderFigures() {
+    const sel = $('figure'), v = sel.value;
+    sel.innerHTML = '';
+    for (const [k, f] of Object.entries(D.FIGURES)) sel.add(new Option(en() ? f.label_en : f.label, k));
+    if (v) sel.value = v;
+  }
+  renderFigures();
+
+  function setFigureDefaults() {
+    const F = D.FIGURES[$('figure').value];
+    $('x_amp').value = F.def_x_amp; $('z_amp').value = F.def_z_amp;
+    $('x_feed').value = D.DEF_FEED.x_feed; $('z_feed').value = D.DEF_FEED.z_feed; $('acc').value = D.DEF_FEED.acc;
+  }
+  function updateHints() {
+    const F = D.FIGURES[$('figure').value];
+    $('h_x_amp').textContent = t('rec_max', { rec: F.def_x_amp, max: F.x_amp }) + (F.env ? t('env_note') : '');
+    $('h_z_amp').textContent = t('rec_max', { rec: F.def_z_amp, max: F.z_amp });
+    $('h_x_feed').textContent = t('rec_max', { rec: D.DEF_FEED.x_feed, max: F.x_feed });
+    $('h_z_feed').textContent = t('rec_max', { rec: D.DEF_FEED.z_feed, max: F.z_feed });
+    $('h_acc').textContent = t('rec_max', { rec: D.DEF_FEED.acc, max: F.acc });
+    $('znomHint').textContent = t('znom_hint_' + $('figure').value);
+  }
+
+  function load() {
+    try {
+      const s = JSON.parse(localStorage.getItem(STORE) || 'null');
+      if (!s) return false;
+      if (s.figure && D.FIGURES[s.figure]) $('figure').value = s.figure;
+      for (const id of numIds) if (s[id] !== undefined && s[id] !== null) $(id).value = s[id];
+      for (const id of ['accelAware', 'cue', 'barsAuto']) if (typeof s[id] === 'boolean') $(id).checked = s[id];
+      if (Array.isArray(s.seq) && s.seq.every((m) => D.MOVES[m])) S.seq = s.seq;
+      return true;
+    } catch { return false; }
+  }
+  function save() {
+    const s = { figure: $('figure').value, seq: S.seq };
+    for (const id of numIds) s[id] = $(id).value;
+    for (const id of ['accelAware', 'cue', 'barsAuto']) s[id] = $(id).checked;
+    try { localStorage.setItem(STORE, JSON.stringify(s)); } catch {}
+  }
+  const num = (id) => { const v = $(id).value.trim(); return v === '' ? NaN : Number(v); };
+
+  // ---------- 振付 ----------
+  function randomSeq(n, seed) {
+    const r = D.mulberry32(seed);
+    return Array.from({ length: n }, () => r.choice(D.MOVE_NAMES));
+  }
+  function fitSeq() {
+    const n = Math.max(1, Math.min(200, Math.floor(num('bars')) || 1));
+    if (S.seq.length > n) S.seq = S.seq.slice(0, n);
+    if (S.seq.length < n) {
+      const extra = randomSeq(n, num('seed') || 1).slice(S.seq.length);
+      S.seq = S.seq.concat(extra);
+    }
+  }
+  function renderPalette() {
+    const p = $('palette'); p.innerHTML = '';
+    for (const name of D.MOVE_NAMES) {
+      const m = D.MOVES[name];
+      const c = document.createElement('span');
+      c.className = 'chip' + (S.paint === name ? ' sel' : '');
+      c.title = mDesc(m);
+      c.innerHTML = `<span class="dot" style="background:${m.color}"></span>${mLabel(m)}`;
+      c.onclick = () => { S.paint = name; renderPalette(); };
+      p.appendChild(c);
+    }
+  }
+  let painting = false;
+  function renderBars() {
+    const g = $('barsGrid'); g.innerHTML = '';
+    S.seq.forEach((name, i) => {
+      const m = D.MOVES[name];
+      const b = document.createElement('div');
+      b.className = 'bar'; b.dataset.i = i;
+      b.style.background = m.color;
+      b.title = t('bar_title', { n: i + 1, label: mLabel(m), desc: mDesc(m) });
+      b.textContent = `${i + 1} ${mLabel(m)}`;
+      g.appendChild(b);
+    });
+  }
+  $('barsGrid').addEventListener('pointerdown', (e) => {
+    const b = e.target.closest('.bar'); if (!b || e.button !== 0) return;
+    painting = true; paintAt(b);
+  });
+  $('barsGrid').addEventListener('pointerover', (e) => { if (painting) { const b = e.target.closest('.bar'); if (b) paintAt(b); } });
+  window.addEventListener('pointerup', () => { if (painting) { painting = false; recompute(); } });
+  $('barsGrid').addEventListener('contextmenu', (e) => {
+    const b = e.target.closest('.bar'); if (!b || !S.res) return;
+    e.preventDefault();
+    const t = S.res.barTimes[+b.dataset.i] || 0;
+    startPlay('preview', t - 0.5);
+  });
+  function paintAt(b) {
+    const i = +b.dataset.i;
+    if (S.seq[i] === S.paint) return;
+    S.seq[i] = S.paint;
+    const m = D.MOVES[S.paint];
+    b.style.background = m.color; b.textContent = `${i + 1} ${mLabel(m)}`;
+  }
+
+  // ---------- 生成 ----------
+  function params(setup = false) {
+    return {
+      lang: I.lang, figure: $('figure').value, z_nom: num('z_nom'), x_base: num('x_base'),
+      x_amp: num('x_amp'), z_amp: num('z_amp'), x_feed: num('x_feed'), z_feed: num('z_feed'), acc: num('acc'),
+      bpm: num('bpm'), seq: S.seq.slice(), seed: Math.floor(num('seed')) || 1,
+      lead_in: num('lead_in'), cue: $('cue').checked, accelAware: $('accelAware').checked, setup,
+    };
+  }
+  function recompute() {
+    if ($('barsAuto').checked && S.audio) {
+      const bar = 4 * 60 / num('bpm');
+      if (bar > 0) $('bars').value = Math.max(1, Math.min(200, Math.floor((S.duration - num('first')) / bar)));
+    }
+    fitSeq(); renderBars();
+    const p = params();
+    const msgs = [];
+    const errs = D.validate(p);
+    // プレビュー用に Z_nom が未入力でも仮の値で動きを出す
+    const pv = Object.assign({}, p);
+    if (!Number.isFinite(pv.z_nom)) pv.z_nom = D.FIGURES[p.figure].z_floor + pv.z_amp + 15;
+    let res = null;
+    const errsPv = D.validate(pv);
+    if (!errsPv.length) {
+      try { res = D.build(pv); D.check(pv, res.lines); }
+      catch (e) { errs.push(t('safety_stop') + e.message); res = null; }
+    }
+    S.res = res; S.params = pv; S.ok = !errs.length && !!res;
+    for (const e of errs) msgs.push(['bad', e]);
+    if (res) {
+      const tot = res.end;
+      $('sTime').textContent = `${tot.toFixed(1)} s`;
+      $('sBars').textContent = S.seq.length;
+      $('sLines').textContent = res.lines.length;
+      $('sClip').textContent = res.clipped;
+      if (res.clipped) msgs.push(['warn', t('clipped', { n: res.clipped })]);
+      if (!$('accelAware').checked) msgs.push(['warn', t('accel_off')]);
+      if (S.audio && (res.barTimes.length ? tot - 1 : 0) + num('first') > S.duration + 0.05) msgs.push(['warn', t('too_long')]);
+      if (S.ok) msgs.push(['ok', t('ok', { env: D.FIGURES[p.figure].env ? t('ok_env') : '' })]);
+      $('gcode').textContent = (S.ok ? D.build(p).lines : res.lines).join('\n');
+    } else {
+      for (const id of ['sTime', 'sBars', 'sLines', 'sClip']) $(id).textContent = '–';
+      $('gcode').textContent = '';
+    }
+    const ul = $('msgs'); ul.innerHTML = '';
+    for (const [c, m] of msgs) { const li = document.createElement('li'); li.className = c; li.textContent = (c === 'ok' ? '✓ ' : c === 'bad' ? '✕ ' : '! ') + m; ul.appendChild(li); }
+    $('dlDance').disabled = !S.ok;
+    const ps = params(true);
+    $('dlSetup').disabled = D.validate(ps).length > 0;
+    $('scrub').max = res ? Math.round((res.end + (p.lead_in || 0)) * 100) : 1000;
+    save();
+    if (!S.play) drawAll(S.tau);
+  }
+
+  function download(name, text) {
+    const blob = new Blob([text], { type: 'text/plain' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+  $('dlDance').onclick = () => {
+    const p = params();
+    const r = D.build(p); D.check(p, r.lines);
+    download(`dance_${p.figure}_bpm${Math.round(p.bpm)}_${p.seq.length}bars.gcode`, r.lines.join('\n') + '\n');
+  };
+  $('dlSetup').onclick = () => {
+    const p = params(true);
+    const r = D.build(p); D.check(p, r.lines);
+    download(`setup_${p.figure}.gcode`, r.lines.join('\n') + '\n');
+  };
+
+  // ---------- 曲・BPM 検出 ----------
+  $('audio').addEventListener('change', async (e) => {
+    const file = e.target.files[0]; if (!file) return;
+    stopPlay();
+    $('audioInfo').textContent = t('loading');
+    try {
+      const buf = await ctx().decodeAudioData(await file.arrayBuffer());
+      S.audio = buf; S.audioName = file.name; S.duration = buf.duration;
+      $('audioInfo').textContent = t('analyzing');
+      await new Promise((r) => setTimeout(r, 20));
+      const { bpm, first } = await detectTempo(buf);
+      $('bpm').value = String(bpm);
+      $('first').value = first.toFixed(2);
+      $('audioInfo').textContent = t('detected', { name: file.name, dur: buf.duration.toFixed(1), bpm: bpm.toFixed(1), first: first.toFixed(2) });
+      recompute();
+    } catch (err) {
+      S.audio = null;
+      $('audioInfo').textContent = t('audio_err') + err.message;
+    }
+  });
+
+  async function detectTempo(buf) {
+    // 低域（キック）と全帯域のエネルギーの立ち上がりからオンセット列を作り、自己相関で周期を探す
+    const sr = 11025, maxSec = Math.min(buf.duration, 120);
+    const off = new OfflineAudioContext(1, Math.ceil(maxSec * sr), sr);
+    const src = off.createBufferSource(); src.buffer = buf;
+    const lp = off.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 180;
+    src.connect(lp); lp.connect(off.destination);
+    src.start(0, 0, maxSec);
+    const low = (await off.startRendering()).getChannelData(0);
+    const off2 = new OfflineAudioContext(1, Math.ceil(maxSec * sr), sr);
+    const src2 = off2.createBufferSource(); src2.buffer = buf;
+    const hp = off2.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1500;
+    src2.connect(hp); hp.connect(off2.destination); src2.start(0, 0, maxSec);
+    const high = (await off2.startRendering()).getChannelData(0);
+
+    const hop = 128, fps = sr / hop;                       // 約 86 fps
+    const n = Math.floor(low.length / hop) - 1;
+    const onsetOf = (x) => {
+      const e = new Float32Array(n);
+      for (let i = 0; i < n; i++) { let s = 0; for (let j = 0; j < hop * 2; j++) { const v = x[i * hop + j] || 0; s += v * v; } e[i] = Math.log(1e-9 + s); }
+      const o = new Float32Array(n);
+      for (let i = 1; i < n; i++) o[i] = Math.max(0, e[i] - e[i - 1]);
+      let m = 0; for (const v of o) m = Math.max(m, v); if (m > 0) for (let i = 0; i < n; i++) o[i] /= m;
+      return o;
+    };
+    const oL = onsetOf(low), oH = onsetOf(high);
+    const on = new Float32Array(n);
+    let mean = 0; for (let i = 0; i < n; i++) { on[i] = oL[i] + 0.6 * oH[i]; mean += on[i]; } mean /= n;
+    for (let i = 0; i < n; i++) on[i] -= mean;
+
+    let best = { score: -Infinity, lag: 0 };
+    const score = [];
+    const lagMin = Math.floor(fps * 60 / 200), lagMax = Math.ceil(fps * 60 / 60);
+    for (let lag = lagMin; lag <= lagMax; lag++) {
+      let s = 0; for (let i = 0; i + lag < n; i++) s += on[i] * on[i + lag];
+      s /= (n - lag);
+      const bpm = 60 * fps / lag;
+      const w = Math.exp(-0.5 * Math.pow(Math.log2(bpm / 120) / 0.9, 2));  // 120 付近を少しひいき
+      score[lag] = s;
+      if (s * w > best.score) best = { score: s * w, lag };
+    }
+    // 放物線補間で lag を細かく
+    let lag = best.lag;
+    const a = score[lag - 1], b = score[lag], c = score[lag + 1];
+    if (a !== undefined && c !== undefined && a - 2 * b + c < 0) lag += 0.5 * (a - c) / (a - 2 * b + c);
+    const bpm0 = 60 * fps / lag;
+    // BPM と拍の位相を一緒に詰める: 拍の位置でのオンセットの和（くし形）が最大になる組み合わせ
+    const at = (x) => { const i = Math.floor(x), u = x - i; return (on[i] || 0) * (1 - u) + (on[i + 1] || 0) * u; };
+    const comb = (P, ph) => { let s = 0; for (let x = ph; x < n - 1; x += P) s += at(x); return s; };
+    let best2 = { s: -Infinity, bpm: bpm0, ph: 0 };
+    for (let bpm = bpm0 * 0.98; bpm <= bpm0 * 1.02; bpm += 0.05) {
+      const P = 60 * fps / bpm;
+      for (let ph = 0; ph < P; ph += 0.25) { const s = comb(P, ph); if (s > best2.s) best2 = { s, bpm, ph }; }
+    }
+    const P = 60 * fps / best2.bpm;
+    // 最初の「音のある」拍まで進める（曲頭の無音で 1 拍目が早すぎないように）
+    const str = [];
+    for (let x = best2.ph; x < n - 1; x += P) str.push(Math.max(0, at(x) + mean));
+    const sorted = str.slice().sort((a, b) => a - b), med = sorted[Math.floor(sorted.length / 2)] || 0;
+    let k0 = str.findIndex((v) => v >= 0.4 * med); if (k0 < 0) k0 = 0;
+    // フレーム番号 → 秒（エネルギー窓のずれの分 ONSET_LAG フレーム戻す）
+    const ONSET_LAG = 1;
+    const first = Math.max(0, (best2.ph + k0 * P + ONSET_LAG) / fps);
+    return { bpm: Math.round(best2.bpm * 100) / 100, first };
+  }
+
+  $('tap').onclick = () => {
+    const t = performance.now() / 1000;
+    if (S.taps.length && t - S.taps[S.taps.length - 1] > 2.5) S.taps = [];
+    S.taps.push(t); if (S.taps.length > 9) S.taps.shift();
+    if (S.taps.length >= 3) {
+      const iv = (S.taps[S.taps.length - 1] - S.taps[0]) / (S.taps.length - 1);
+      $('bpm').value = (60 / iv).toFixed(1); recompute();
+    }
+  };
+  document.querySelectorAll('[data-bpm]').forEach((b) => b.onclick = () => { $('bpm').value = (num('bpm') * +b.dataset.bpm).toFixed(1); recompute(); });
+  document.querySelectorAll('[data-shift]').forEach((b) => b.onclick = () => {
+    let f = num('first') + (+b.dataset.shift) * 60 / num('bpm');
+    if (f < 0) f += 4 * 60 / num('bpm');
+    $('first').value = Math.max(0, f).toFixed(2); recompute();
+  });
+
+  // ---------- 再生 ----------
+  // 時刻 tau: ダンス開始（1小節目の頭）= 0。合図/待ちは負の時刻。
+  function leadIn() { return S.res ? S.res.t0 : 0; }
+  function nowTau() {
+    if (!S.play) return S.tau;
+    return S.play.tauStart + (ctx().currentTime - S.play.ctxStart);
+  }
+  function scheduleClicks(fromTau, ctxAt, endTau) {
+    const ac = ctx(); const beat = 60 / num('bpm'); const nodes = [];
+    let k = Math.ceil(fromTau / beat - 1e-9);
+    for (; k * beat <= endTau; k++) {
+      if (k < 0) continue;
+      const when = ctxAt + (k * beat - fromTau);
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.frequency.value = k % 4 === 0 ? 1500 : 1000;
+      g.gain.setValueAtTime(0.0001, when); g.gain.exponentialRampToValueAtTime(0.25, when + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, when + 0.05);
+      o.connect(g); g.connect(ac.destination); o.start(when); o.stop(when + 0.06); nodes.push(o);
+    }
+    return nodes;
+  }
+  function startPlay(mode, tauStart) {
+    stopPlay();
+    if (!S.res) return;
+    const ac = ctx(); ac.resume();
+    const at = ac.currentTime + 0.08;
+    const end = S.res.end;
+    const play = { mode, ctxStart: at, tauStart, nodes: [] };
+    // 曲の位置 = 1拍目 + tau（本番は + ずれ補正）
+    const offs = mode === 'live' ? num('offset') / 1000 : 0;
+    if (S.audio) {
+      const songPos = num('first') + tauStart - offs;
+      const src = ac.createBufferSource(); src.buffer = S.audio; src.connect(ac.destination);
+      if (songPos >= 0) src.start(at, songPos); else src.start(at - songPos, 0);
+      play.nodes.push(src);
+    } else {
+      play.nodes.push(...scheduleClicks(tauStart, at + offs, end));
+    }
+    S.play = play;
+    $('play').textContent = t('pause');
+    requestAnimationFrame(tick);
+  }
+  function stopPlay(keep = true) {
+    if (!S.play) return;
+    const t = nowTau();
+    for (const n of S.play.nodes) { try { n.stop(); } catch {} }
+    S.play = null;
+    S.tau = keep ? t : -leadIn();
+    $('play').textContent = t('play');
+    $('liveClock').textContent = '—';
+  }
+  $('play').onclick = () => {
+    if (S.play) { stopPlay(); drawAll(S.tau); return; }
+    let t = S.tau;
+    if (!S.res) return;
+    if (t >= S.res.end - 0.05) t = -leadIn();
+    startPlay('preview', t);
+  };
+  $('stop').onclick = () => { stopPlay(false); S.tau = -leadIn(); drawAll(S.tau); };
+  $('scrub').addEventListener('input', () => {
+    const t = num('scrub') / 100 - leadIn();
+    if (S.play) startPlay(S.play.mode, t); else { S.tau = t; drawAll(t); }
+  });
+  $('cueBtn').onclick = () => {
+    if (!S.res) return;
+    if (S.play && S.play.mode === 'live') { stopPlay(false); drawAll(S.tau); $('cueBtn').textContent = t('cueBtn'); return; }
+    // 合図の動き始め = -t0
+    startPlay('live', -leadIn() + (S.res.t0 > 0 && $('cue').checked ? 0 : 0));
+    $('cueBtn').textContent = t('cueStop');
+  };
+
+  let prevFrame = null;
+  function tick() {
+    if (!S.play) return;
+    const t = nowTau();
+    if (t > S.res.end + 0.3) { const live = S.play.mode === 'live'; stopPlay(false); S.tau = -leadIn(); drawAll(S.tau); if (live) $('cueBtn').textContent = t('cueBtn'); return; }
+    drawAll(t);
+    if (S.play.mode === 'live') $('liveClock').textContent = t < 0 ? `${(-t).toFixed(1)}` : `${t.toFixed(1)} s`;
+    requestAnimationFrame(tick);
+  }
+
+  // ---------- 描画 ----------
+  const arm = { th: 0, w: 0, lastX: null, lastV: 0, lastT: null };
+  function fitCanvas(c) {
+    const r = c.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    const w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0);
+    return { g, w, h, dpr };
+  }
+  function drawAll(tau) {
+    if (!S.res || !S.params) { drawSide(null); drawEnv(null); return; }
+    const pos = D.posAt(S.res, S.params, tau);
+    // 腕のばね（見た目だけ）: ヘッドの加速度で揺れる
+    const now = performance.now() / 1000;
+    if (S.play && arm.lastT !== null) {
+      const dt = Math.min(0.05, Math.max(1e-3, now - arm.lastT));
+      const v = (pos.x - arm.lastX) / dt;
+      const acc = (v - arm.lastV) / dt;
+      const k = 160, c = 6;
+      arm.w += (-k * arm.th - c * arm.w - acc * 0.004) * dt;
+      arm.th += arm.w * dt; arm.th = Math.max(-0.9, Math.min(0.9, arm.th));
+      arm.lastV = v;
+    } else if (!S.play) { arm.th *= 0.5; arm.w = 0; arm.lastV = 0; }
+    arm.lastX = pos.x; arm.lastT = now;
+    drawSide(pos, tau);
+    drawEnv(pos, tau);
+    // 表示
+    const lead = leadIn();
+    $('time').textContent = `${tau.toFixed(1)} / ${S.res.end.toFixed(1)} s`;
+    $('scrub').value = Math.round((tau + lead) * 100);
+    let bi = -1;
+    for (let i = 0; i < S.res.barTimes.length; i++) if (tau >= S.res.barTimes[i]) bi = i;
+    document.querySelectorAll('.bar.now').forEach((b) => b.classList.remove('now'));
+    if (tau >= 0 && tau < S.res.end) {
+      const el = document.querySelector(`.bar[data-i="${bi}"]`); if (el) el.classList.add('now');
+      const m = D.MOVES[S.seq[bi]];
+      $('nowMove').textContent = m ? t('bar_now', { n: bi + 1, label: mLabel(m) }) : '';
+    } else $('nowMove').textContent = tau < 0 ? (S.params.cue ? t('cue_wait') : t('wait')) : '';
+  }
+
+  function drawSide(pos, tau) {
+    const c = $('side'); const { g, w, h, dpr } = fitCanvas(c);
+    g.clearRect(0, 0, w, h);
+    if (!pos) return;
+    const p = S.params, F = D.FIGURES[p.figure];
+    const top = p.z_nom + F.attach + 70;
+    const halfW = Math.max(110, top * (w / h) / 2);
+    const sc = Math.min(w / (2 * halfW), h / (top + 12));
+    const X = (x) => w / 2 + (x - p.x_base) * sc;
+    const Y = (z) => h - 10 * dpr - z * sc;
+    const ink = css('--ink'), mute = css('--mute');
+    // ベッド
+    g.fillStyle = css('--bed'); g.fillRect(0, Y(0), w, 6 * dpr);
+    // 振幅ガイド
+    g.setLineDash([4 * dpr, 4 * dpr]); g.strokeStyle = mute; g.lineWidth = 1 * dpr;
+    for (const s of [-1, 1]) { g.beginPath(); g.moveTo(X(p.x_base + s * p.x_amp), Y(0)); g.lineTo(X(p.x_base + s * p.x_amp), 8 * dpr); g.stroke(); }
+    g.setLineDash([]);
+    g.fillStyle = mute; g.font = `${11 * dpr}px system-ui`; g.textAlign = 'center';
+    g.fillText(`X±${p.x_amp}`, X(p.x_base + p.x_amp), 18 * dpr);
+    // ガントリ（Zと一緒に上下する）とヘッド
+    const zc = pos.z + F.attach;          // 取り付け中心
+    g.fillStyle = css('--line'); g.fillRect(0, Y(zc + 36), w, 8 * dpr);
+    g.fillStyle = css('--head'); roundRect(g, X(pos.x - 26), Y(zc + 44), 52 * sc, (zc + 44 - pos.z + 6) * sc, 6 * dpr); g.fill();
+    g.beginPath(); g.moveTo(X(pos.x - 4), Y(pos.z + 6)); g.lineTo(X(pos.x + 4), Y(pos.z + 6)); g.lineTo(X(pos.x), Y(pos.z)); g.closePath(); g.fill();
+    // 人形
+    const beaver = p.figure === 'beaver';
+    const body = beaver ? '#9a6236' : '#c9c9cf', dark = beaver ? '#6b4122' : '#8a8a92';
+    const hipX = p.x_base, hipZ = 30;
+    // 足（固定）
+    g.fillStyle = dark;
+    for (const s of [-1, 1]) { roundRect(g, X(hipX + s * 10 - 8), Y(4), 16 * sc, 4 * sc, 2 * dpr); g.fill(); }
+    g.strokeStyle = dark; g.lineWidth = 6 * sc; g.lineCap = 'round';
+    for (const s of [-1, 1]) { g.beginPath(); g.moveTo(X(hipX + s * 10), Y(3)); g.lineTo(X(hipX + s * 8), Y(hipZ)); g.stroke(); }
+    // しっぽ（ビーバー）
+    if (beaver) { g.fillStyle = '#4b2e18'; g.save(); g.translate(X(hipX + 20), Y(hipZ - 6)); g.rotate(-0.5); g.beginPath(); g.ellipse(0, 0, 14 * sc, 6 * sc, 0, 0, Math.PI * 2); g.fill(); g.restore(); }
+    // 骨盤
+    g.fillStyle = body; g.beginPath(); g.ellipse(X(hipX), Y(hipZ), 16 * sc, 10 * sc, 0, 0, Math.PI * 2); g.fill();
+    // 背骨（ばね / リンク）: 骨盤 → 胸
+    const chestZ = zc - 14;
+    g.strokeStyle = beaver ? '#7a4a28' : '#4e79a7'; g.lineWidth = 3 * dpr;
+    g.beginPath();
+    const N = 14;
+    for (let i = 0; i <= N; i++) {
+      const u = i / N;
+      const xx = hipX + (pos.x - hipX) * (3 * u * u - 2 * u * u * u);
+      const zz = hipZ + 8 + (chestZ - 18 - hipZ - 8) * u;
+      const wig = beaver ? 0 : (i % 2 ? 4 : -4) * (i > 0 && i < N ? 1 : 0);
+      const px = X(xx + wig), py = Y(zz);
+      if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+    }
+    g.stroke();
+    // 胴体（ヘッドに固定）
+    g.fillStyle = body; g.beginPath(); g.ellipse(X(pos.x), Y(chestZ), 17 * sc, 21 * sc, 0, 0, Math.PI * 2); g.fill();
+    if (beaver) { g.fillStyle = '#e8d2b4'; g.beginPath(); g.ellipse(X(pos.x), Y(chestZ - 3), 10 * sc, 14 * sc, 0, 0, Math.PI * 2); g.fill(); }
+    // 腕（ばねで揺れる）
+    g.strokeStyle = dark; g.lineWidth = 5 * sc;
+    for (const s of [-1, 1]) {
+      const base = s * 0.35 - Math.PI / 2 * 0 ;
+      const ang = -0.35 + arm.th * s * -1;
+      const sx = pos.x + s * 15, sz = chestZ + 10;
+      const L = beaver ? 30 : 36;
+      const ex = sx + s * L * Math.cos(ang), ez = sz + L * Math.sin(ang);
+      g.beginPath(); g.moveTo(X(sx), Y(sz));
+      g.quadraticCurveTo(X(sx + s * L * 0.55), Y(sz + L * 0.05), X(ex), Y(ez)); g.stroke();
+      g.fillStyle = dark; g.beginPath(); g.arc(X(ex), Y(ez), 4 * sc, 0, Math.PI * 2); g.fill();
+    }
+    // 頭
+    const hz = chestZ + 30;
+    if (beaver) { g.fillStyle = dark; for (const s of [-1, 1]) { g.beginPath(); g.arc(X(pos.x + s * 11), Y(hz + 11), 5 * sc, 0, Math.PI * 2); g.fill(); } }
+    g.fillStyle = body; g.beginPath(); g.arc(X(pos.x), Y(hz), 15 * sc, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#1d1d1f';
+    for (const s of [-1, 1]) { g.beginPath(); g.arc(X(pos.x + s * 5.5), Y(hz + 3), 1.8 * sc, 0, Math.PI * 2); g.fill(); }
+    if (beaver) {
+      g.fillStyle = '#e8d2b4'; g.beginPath(); g.ellipse(X(pos.x), Y(hz - 5), 7 * sc, 5 * sc, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#1d1d1f'; g.beginPath(); g.ellipse(X(pos.x), Y(hz - 2.5), 2.5 * sc, 1.7 * sc, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#fff'; g.fillRect(X(pos.x - 2.2), Y(hz - 6.5), 4.4 * sc, 4 * sc);
+      g.strokeStyle = '#999'; g.lineWidth = 0.6 * dpr; g.strokeRect(X(pos.x - 2.2), Y(hz - 6.5), 4.4 * sc, 4 * sc);
+    } else {
+      g.strokeStyle = '#1d1d1f'; g.lineWidth = 1.2 * dpr; g.beginPath(); g.arc(X(pos.x), Y(hz - 2), 5 * sc, 0.2 * Math.PI, 0.8 * Math.PI); g.stroke();
+    }
+    // 数値
+    g.fillStyle = ink; g.textAlign = 'left'; g.font = `${12 * dpr}px system-ui`;
+    g.fillText(`X ${pos.x.toFixed(2)}  Z ${pos.z.toFixed(2)}`, 10 * dpr, h - 18 * dpr);
+    g.fillStyle = mute;
+    g.fillText(`dx ${(pos.x - p.x_base).toFixed(1)}  dz ${(pos.z - p.z_nom).toFixed(1)}`, 10 * dpr, h - 34 * dpr);
+    if (!Number.isFinite(num('z_nom'))) { g.fillStyle = css('--warn'); g.fillText(t('znom_missing'), 10 * dpr, 20 * dpr); }
+  }
+
+  function drawEnv(pos, tau) {
+    const c = $('envc'); const { g, w, h, dpr } = fitCanvas(c);
+    g.clearRect(0, 0, w, h);
+    if (!pos) return;
+    const p = S.params, F = D.FIGURES[p.figure];
+    const xr = F.x_amp + 4, zr = F.z_amp + 3;
+    const pad = 26 * dpr;
+    const sx = (w - 2 * pad) / (2 * xr), sz = (h - 2 * pad - 14 * dpr) / (2 * zr);
+    const s = Math.min(sx, sz * 3);
+    const X = (dx) => w / 2 + dx * s;
+    const Y = (dz) => h / 2 + 6 * dpr - dz * Math.min(sz, s * 3);
+    const mute = css('--mute');
+    g.fillStyle = mute; g.font = `${11 * dpr}px system-ui`; g.textAlign = 'left';
+    g.fillText(t('env_title'), 8 * dpr, 16 * dpr);
+    // 軸
+    g.strokeStyle = css('--line'); g.lineWidth = 1 * dpr;
+    g.beginPath(); g.moveTo(X(-xr), Y(0)); g.lineTo(X(xr), Y(0)); g.moveTo(X(0), Y(-zr)); g.lineTo(X(0), Y(zr)); g.stroke();
+    // 可動範囲（設計上限 × リンク）
+    g.fillStyle = css('--safe'); g.strokeStyle = css('--safe-line');
+    g.beginPath();
+    const steps = 60, pts = [];
+    for (let i = 0; i <= steps; i++) { const dz = -F.z_amp + 2 * F.z_amp * i / steps; pts.push([Math.min(F.x_amp, D.envDx(F.env, dz)), dz]); }
+    pts.forEach(([dx, dz], i) => (i ? g.lineTo(X(dx), Y(dz)) : g.moveTo(X(dx), Y(dz))));
+    for (let i = pts.length - 1; i >= 0; i--) g.lineTo(X(-pts[i][0]), Y(pts[i][1]));
+    g.closePath(); g.fill(); g.stroke();
+    // 今の設定の振幅
+    g.setLineDash([4 * dpr, 3 * dpr]); g.strokeStyle = mute;
+    g.strokeRect(X(-p.x_amp), Y(p.z_amp), 2 * p.x_amp * s, (Y(-p.z_amp) - Y(p.z_amp)));
+    g.setLineDash([]);
+    // 軌跡
+    g.strokeStyle = css('--accent'); g.globalAlpha = 0.35; g.lineWidth = 1 * dpr;
+    g.beginPath();
+    S.res.segs.forEach((sg, i) => { if (i === 0) g.moveTo(X(sg.xa - p.x_base), Y(sg.za - p.z_nom)); g.lineTo(X(sg.xb - p.x_base), Y(sg.zb - p.z_nom)); });
+    g.stroke(); g.globalAlpha = 1;
+    // 現在位置
+    g.fillStyle = css('--accent');
+    g.beginPath(); g.arc(X(pos.x - p.x_base), Y(pos.z - p.z_nom), 5 * dpr, 0, Math.PI * 2); g.fill();
+    g.fillStyle = mute; g.textAlign = 'center';
+    g.fillText(`±${F.x_amp}`, X(F.x_amp), Y(-zr) + 14 * dpr);
+    g.textAlign = 'left'; g.fillText(`+${F.z_amp}`, X(0) + 4 * dpr, Y(F.z_amp) - 3 * dpr);
+    g.fillText(`−${F.z_amp}`, X(0) + 4 * dpr, Y(-F.z_amp) + 12 * dpr);
+  }
+  function roundRect(g, x, y, w, h, r) {
+    g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+    g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+  }
+
+  // ---------- 言語 ----------
+  function applyLang() {
+    I.apply();
+    $('lang').value = I.lang;
+    renderFigures(); updateHints(); renderPalette();
+    $('play').textContent = S.play ? t('pause') : t('play');
+    $('cueBtn').textContent = S.play && S.play.mode === 'live' ? t('cueStop') : t('cueBtn');
+  }
+  $('lang').addEventListener('change', () => {
+    I.set($('lang').value);
+    const info = $('audioInfo').textContent;
+    applyLang();
+    if (S.audio) $('audioInfo').textContent = info;   // 検出結果は残す
+    recompute();
+  });
+
+  // ---------- 初期化 ----------
+  const hadSaved = load();
+  if (!hadSaved) setFigureDefaults();
+  applyLang();
+  if (!S.seq.length) S.seq = randomSeq(Math.max(1, num('bars') || 16), num('seed') || 1);
+  renderPalette();
+  $('figure').addEventListener('change', () => { setFigureDefaults(); updateHints(); recompute(); });
+  $('resetAmp').onclick = () => { setFigureDefaults(); recompute(); };
+  for (const id of numIds) $(id).addEventListener('change', () => { if (id === 'bars') $('barsAuto').checked = false; recompute(); });
+  for (const id of ['accelAware', 'cue', 'barsAuto']) $(id).addEventListener('change', recompute);
+  $('randomize').onclick = () => { S.seq = randomSeq(S.seq.length, num('seed') || 1); recompute(); };
+  $('fillAll').onclick = () => { S.seq = S.seq.map(() => S.paint); recompute(); };
+  window.addEventListener('resize', () => drawAll(S.play ? nowTau() : S.tau));
+  recompute();
+  S.tau = -leadIn();
+  drawAll(S.tau);
+})();
+</script>
+</body>
+</html>

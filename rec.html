@@ -1,0 +1,627 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A1 Dancer — なぞって録る</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #ffffff; --ink: #1d1d1f; --mute: #6b6b70; --line: #e2e0db;
+    --accent: #c2662d; --accent-ink: #fff; --ok: #2f7d4f; --bad: #b3261e; --warn: #9a6700;
+    --bed: #3a3a3c; --head: #c9c6bf; --safe: rgba(47,125,79,.16); --safe-line: rgba(47,125,79,.65);
+    --rec: #d62f2f; --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161617; --panel: #1f1f21; --ink: #ececee; --mute: #9a9aa0; --line: #333336;
+      --accent: #e0864a; --accent-ink: #111; --ok: #5cc08a; --bad: #ff6b60; --warn: #e0b54a;
+      --bed: #4a4a4e; --head: #3a3a3e; --safe: rgba(92,192,138,.14); --safe-line: rgba(92,192,138,.65); --rec: #ff5a5a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 14px/1.55 system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif; }
+  header { padding: 14px 20px 6px; display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0; }
+  header .sub { color: var(--mute); font-size: 13px; flex: 1; min-width: 240px; }
+  header a { color: var(--accent); font-size: 13px; text-decoration: none; }
+  select, input[type=number] { padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font: inherit; }
+  input[type=number] { font-variant-numeric: tabular-nums; }
+  button { font: inherit; padding: 6px 12px; border-radius: 7px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--mute); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  button.recbtn { background: var(--rec); border-color: var(--rec); color: #fff; font-weight: 600; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+
+  /* フェーズの段 */
+  .steps { display: flex; gap: 0; padding: 8px 20px 14px; }
+  .step { flex: 1; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid var(--line); background: var(--panel);
+    cursor: pointer; color: var(--mute); position: relative; font-size: 14px; }
+  .step:first-child { border-radius: var(--radius) 0 0 var(--radius); }
+  .step:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
+  .step + .step { border-left: none; }
+  .step .n { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; border: 2px solid var(--line); flex: none; }
+  .step.active { color: var(--ink); font-weight: 600; box-shadow: inset 0 -3px 0 var(--accent); }
+  .step.active .n { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+  .step.done .n { border-color: var(--ok); color: var(--ok); }
+  .step.done .n::after { content: '✓'; }
+  .step.done .n span { display: none; }
+  .step.locked { cursor: not-allowed; opacity: .55; }
+  .step .val { margin-left: auto; font-size: 12px; color: var(--mute); font-weight: 400; font-variant-numeric: tabular-nums; }
+
+  main { display: grid; grid-template-columns: minmax(320px, 420px) 1fr; gap: 14px; padding: 0 20px 24px; align-items: start; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } .steps { padding-bottom: 10px; } .step .val { display: none; } }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
+  section h2 { font-size: 15px; margin: 0 0 10px; }
+  .phase[hidden] { display: none; }
+  .help { color: var(--mute); font-size: 13px; margin: 0 0 12px; }
+  .bigin { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+  .bigin input { font-size: 26px; width: 150px; padding: 6px 10px; font-weight: 600; }
+  .derived { background: var(--bg); border-radius: 8px; padding: 8px 10px; font-size: 13px; margin: 10px 0; }
+  .err { color: var(--bad); font-size: 13px; min-height: 1.4em; }
+  .row { display: grid; grid-template-columns: 140px 1fr; gap: 8px; align-items: center; margin: 8px 0; }
+  .hint { color: var(--mute); font-size: 12px; }
+  .nav { display: flex; justify-content: space-between; margin-top: 14px; gap: 8px; }
+  details summary { cursor: pointer; color: var(--mute); font-size: 13px; margin-top: 8px; }
+  .ctrl { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
+  .timer { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .status { font-size: 13px; color: var(--mute); }
+  .status.rec { color: var(--rec); font-weight: 600; }
+  .status.rec::before { content: '● '; animation: blink 1s infinite; }
+  @keyframes blink { 50% { opacity: .2; } }
+  canvas { display: block; width: 100%; border-radius: 8px; background: var(--bg); touch-action: none; }
+  #view { height: 520px; cursor: grab; }
+  #view.drag { cursor: grabbing; }
+  #pad { height: 190px; cursor: crosshair; }
+  .readout { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--mute); margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 4px 0 10px; }
+  .stat { background: var(--bg); border-radius: 8px; padding: 6px 10px; }
+  .stat b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 11px; color: var(--mute); }
+  .msgs { list-style: none; padding: 0; margin: 8px 0; font-size: 13px; }
+  .msgs .ok { color: var(--ok); } .msgs .bad { color: var(--bad); }
+  pre.gcode { max-height: 240px; overflow: auto; background: var(--bg); padding: 8px; border-radius: 6px; font-size: 11.5px; margin: 8px 0 0; }
+  footer { padding: 0 20px 20px; color: var(--mute); font-size: 12px; }
+</style>
+</head>
+<body data-title-key="rec_title">
+<header>
+  <h1 data-i18n="rec_title"></h1>
+  <span class="sub" data-i18n="rec_sub"></span>
+  <a href="index.html" data-i18n="nav_edit"></a>
+  <select id="lang" aria-label="Language / 言語"><option value="ja">日本語</option><option value="en">English</option></select>
+</header>
+
+<nav class="steps" id="steps">
+  <div class="step" data-ph="1"><span class="n"><span>1</span></span><span data-i18n="ph1"></span><span class="val" id="v1"></span></div>
+  <div class="step" data-ph="2"><span class="n"><span>2</span></span><span data-i18n="ph2"></span><span class="val" id="v2"></span></div>
+  <div class="step" data-ph="3"><span class="n"><span>3</span></span><span data-i18n="ph3"></span><span class="val" id="v3"></span></div>
+</nav>
+
+<main>
+  <div>
+    <!-- 1. 高さ -->
+    <section class="phase" id="ph1">
+      <h2 data-i18n="p1_h"></h2>
+      <p class="help" data-i18n="p1_help"></p>
+      <label class="hint" for="zh" data-i18n="p1_zh"></label>
+      <div class="bigin"><input id="zh" type="number" step="0.1" inputmode="decimal" placeholder="35.0"> <span>mm</span></div>
+      <div class="err" id="err1"></div>
+      <div class="derived" id="znomOut"></div>
+      <div class="row"><label for="speed" data-i18n="p1_speed"></label>
+        <div><select id="speed" style="width:100%"><option value="rec" data-i18n="sp_rec"></option><option value="max" data-i18n="sp_max"></option></select>
+          <div class="hint" id="spDetail"></div></div></div>
+      <details><summary data-i18n="p1_more"></summary>
+        <div class="row"><label for="xbase" data-i18n="p1_xbase"></label><input id="xbase" type="number" step="0.5" value="128"></div>
+      </details>
+      <div class="nav"><span></span><button class="primary" id="next1" data-i18n="next"></button></div>
+    </section>
+
+    <!-- 2. 録る -->
+    <section class="phase" id="ph2" hidden>
+      <h2 data-i18n="p2_h"></h2>
+      <p class="help" data-i18n="p2_help"></p>
+      <div class="ctrl">
+        <button class="recbtn" id="recBtn"></button>
+        <button id="playBtn"></button>
+        <button id="clearBtn" data-i18n="rec_clear"></button>
+      </div>
+      <div class="timer" id="timer">0.0 s</div>
+      <div class="status" id="status"></div>
+      <canvas id="pad" style="margin-top:10px"></canvas>
+      <div class="readout"><span id="lagOut"></span><span id="armOut"></span></div>
+      <div class="nav"><button id="back2" data-i18n="back"></button><button class="primary" id="next2" data-i18n="next"></button></div>
+    </section>
+
+    <!-- 3. 書き出し -->
+    <section class="phase" id="ph3" hidden>
+      <h2 data-i18n="p3_h"></h2>
+      <div class="stats">
+        <div class="stat"><b id="sLen">–</b><span data-i18n="p3_len"></span></div>
+        <div class="stat"><b id="sLines">–</b><span data-i18n="p3_lines"></span></div>
+      </div>
+      <div class="row"><label for="lead" data-i18n="p3_lead"></label><div><input id="lead" type="number" step="0.5" value="3" style="width:90px"> s</div></div>
+      <ul class="msgs" id="msgs"></ul>
+      <div class="ctrl">
+        <button class="primary" id="saveBtn" data-i18n="p3_save"></button>
+        <button id="setupBtn" data-i18n="p3_setup"></button>
+        <button id="play3"></button>
+      </div>
+      <p class="help" data-i18n="p3_help"></p>
+      <details><summary>G-code</summary><pre class="gcode" id="gcode"></pre></details>
+      <div class="nav"><button id="back3" data-i18n="back"></button><span></span></div>
+    </section>
+  </div>
+
+  <section style="padding:10px">
+    <canvas id="view"></canvas>
+  </section>
+</main>
+<footer data-i18n="privacy"></footer>
+
+<script src="i18n.js"></script>
+<script src="dance_core.js"></script>
+<script>
+(() => {
+  'use strict';
+  const D = window.A1Dance, I = window.A1I18N, t = I.t;
+  const $ = (id) => document.getElementById(id);
+  const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const F = D.FIGURES.beaver;
+  const SPEEDS = { rec: { x: D.DEF_FEED.x_feed, z: D.DEF_FEED.z_feed, a: D.DEF_FEED.acc }, max: { x: F.x_feed, z: F.z_feed, a: F.acc } };
+  const STEP = 0.1;          // 記録の刻み [s]（G-code の1行 = 0.1 秒）
+  const SUB = 1 / 240;       // 追従の計算の刻み [s]
+
+  // ---------- リンク機構（claude/a1_beaver/tools/linkage_envelope.py と同じ式。組立座標 mm、右腕。左は X 反転） ----------
+  const LK = (() => {
+    const Sx = 22, Sz = 90, r = 12, th0 = -10 * Math.PI / 180, L = 56, tilt = 6 * Math.PI / 180;
+    const A0 = [Sx + r * Math.cos(th0), Sz + r * Math.sin(th0)];
+    const d = [Math.sin(th0 - tilt), -Math.cos(th0 - tilt)];
+    const H = [A0[0] + L * d[0], A0[1] + L * d[1]];
+    function solve(dx, dz, side) {
+      const Hs = [side * H[0], H[1]], S = [side * Sx + dx, Sz + dz];
+      const Dd = Math.hypot(Hs[0] - S[0], Hs[1] - S[1]);
+      if (Dd > r + L || Dd < Math.abs(L - r)) return null;
+      const aa = (r * r - L * L + Dd * Dd) / (2 * Dd), h = Math.sqrt(Math.max(r * r - aa * aa, 0));
+      const ex = [(Hs[0] - S[0]) / Dd, (Hs[1] - S[1]) / Dd];
+      let best = null;
+      for (const s of [1, -1]) {
+        const A = [S[0] + aa * ex[0] - s * h * ex[1], S[1] + aa * ex[1] + s * h * ex[0]];
+        const tt = Math.atan2(A[1] - S[1], side * (A[0] - S[0]));
+        if (!best || Math.abs(tt - th0) < Math.abs(best.t - th0)) best = { t: tt, A };
+      }
+      return { S, A: best.A, H: Hs, t: best.t, deg: (best.t - th0) * 180 / Math.PI };
+    }
+    // 腕が水平（基準 −10° から +10°）になる dz を二分法で
+    let lo = -6, hi = 0;
+    for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (solve(0, m, 1).deg > 10) lo = m; else hi = m; }
+    return { solve, H, Sx, Sz, th0, dzHorizontal: (lo + hi) / 2 };
+  })();
+  const OFF = -LK.dzHorizontal;   // Z_nom = Z（腕が水平）+ OFF  （約 2.14）
+
+  // ---------- 動ける範囲（設計上限 X±34 / Z±8 と、リンクの可動範囲の 90%） ----------
+  const lim = (dz) => Math.min(F.x_amp, D.envDx(F.env, dz) - 0.1);
+  function clampIn(dx, dz) {
+    dz = Math.max(-F.z_amp, Math.min(F.z_amp, dz));
+    const m = lim(dz);
+    return [Math.max(-m, Math.min(m, dx)), dz];
+  }
+
+  // ---------- 状態 ----------
+  const S = {
+    phase: 1,
+    tgt: [0, 0],            // 手（ドラッグ）の位置 dx, dz
+    pos: [0, 0], vel: [0, 0],
+    rec: null,              // 録画中 { t, acc, samples: [[dx,dz],...] }
+    take: null,             // 録り終わったもの { samples, dur }
+    play: null,             // 再生中 { t0 }
+    acc: 0, last: performance.now(),
+  };
+  const num = (id) => { const v = $(id).value.trim(); return v === '' ? NaN : Number(v); };
+  const speed = () => SPEEDS[$('speed').value] || SPEEDS.rec;
+  const zh = () => num('zh');
+  const znom = () => Math.round((zh() + OFF) * 100) / 100;
+  const xbase = () => num('xbase');
+  const ZH_MIN = Math.ceil((F.z_floor + F.z_amp - OFF) * 10) / 10, ZH_MAX = 80;
+  const XB_MIN = F.x_amp + F.hand, XB_MAX = 256 - F.x_amp - F.hand;
+
+  // ---------- 1. 高さ ----------
+  function check1() {
+    const v = zh(); let e = '';
+    if (!Number.isFinite(v)) e = t('err_zh');
+    else if (v < ZH_MIN) e = t('err_low', { min: ZH_MIN });
+    else if (v > ZH_MAX) e = t('err_high', { max: ZH_MAX });
+    else if (!(xbase() >= XB_MIN && xbase() <= XB_MAX)) e = t('err_xbase', { min: XB_MIN, max: XB_MAX });
+    $('err1').textContent = Number.isFinite(v) || $('zh').value ? e : '';
+    $('znomOut').textContent = t('p1_znom', { zh: Number.isFinite(v) ? v.toFixed(1) : '—', off: OFF.toFixed(2), znom: Number.isFinite(v) ? znom().toFixed(2) : '—' });
+    const sp = speed();
+    $('spDetail').textContent = t('sp_detail', { x: sp.x, z: sp.z, a: sp.a });
+    $('v1').textContent = Number.isFinite(v) && !e ? `Z ${v.toFixed(1)}` : '';
+    return !e;
+  }
+
+  // ---------- フェーズ切替 ----------
+  function canGo(ph) { return ph === 1 || (ph === 2 && check1()) || (ph === 3 && check1() && !!S.take); }
+  function setPhase(ph) {
+    if (!canGo(ph)) return;
+    if (S.rec) stopRec();
+    stopPlay();
+    S.phase = ph;
+    for (const k of [1, 2, 3]) $('ph' + k).hidden = k !== ph;
+    renderSteps();
+    if (ph === 3) build3();
+    save();
+  }
+  function renderSteps() {
+    document.querySelectorAll('.step').forEach((el) => {
+      const k = +el.dataset.ph;
+      el.classList.toggle('active', k === S.phase);
+      el.classList.toggle('done', k < S.phase && canGo(k + 1));
+      el.classList.toggle('locked', !canGo(k));
+    });
+    $('v2').textContent = S.take ? `${S.take.dur.toFixed(1)} s` : '';
+    $('next1').disabled = !canGo(2);
+    $('next2').disabled = !canGo(3);
+  }
+  document.querySelectorAll('.step').forEach((el) => el.onclick = () => setPhase(+el.dataset.ph));
+  $('next1').onclick = () => setPhase(2);
+  $('next2').onclick = () => setPhase(3);
+  $('back2').onclick = () => setPhase(1);
+  $('back3').onclick = () => setPhase(2);
+  for (const id of ['zh', 'xbase']) $(id).addEventListener('input', () => { check1(); renderSteps(); save(); });
+  $('speed').addEventListener('change', () => { check1(); save(); });
+  $('zh').addEventListener('keydown', (e) => { if (e.key === 'Enter' && canGo(2)) setPhase(2); });
+
+  // ---------- 追従（プリンタが出せる速さ・加速度で、手を追いかける） ----------
+  function stepFollow(dt) {
+    const sp = speed(), vmax = sp.x / 60, vzmax = sp.z / 60, a = sp.a;
+    const ex = S.tgt[0] - S.pos[0], ez = S.tgt[1] - S.pos[1], d = Math.hypot(ex, ez);
+    let vd = [0, 0];
+    if (d > 1e-4) {
+      const s = Math.min(vmax, Math.sqrt(2 * a * d) * 0.9);   // 手前で止まれる速さ
+      vd = [ex / d * s, ez / d * s];
+      if (Math.abs(vd[1]) > vzmax) { const k = vzmax / Math.abs(vd[1]); vd = [vd[0] * k, vd[1] * k]; }
+    }
+    let dvx = vd[0] - S.vel[0], dvz = vd[1] - S.vel[1];
+    const dv = Math.hypot(dvx, dvz), dvmax = a * dt;
+    if (dv > dvmax) { dvx *= dvmax / dv; dvz *= dvmax / dv; }
+    S.vel = [S.vel[0] + dvx, S.vel[1] + dvz];
+    let nx = S.pos[0] + S.vel[0] * dt, nz = S.pos[1] + S.vel[1] * dt;
+    if (d < 0.02 && Math.hypot(S.vel[0], S.vel[1]) < 2) { nx = S.tgt[0]; nz = S.tgt[1]; S.vel = [0, 0]; }
+    S.pos = clampIn(nx, nz);
+  }
+
+  // ---------- 録画・再生 ----------
+  function startRec() {
+    stopPlay();
+    S.rec = { t: 0, acc: 0, samples: [S.pos.slice()] };
+    S.take = null;
+    renderRec(); renderSteps();
+  }
+  function stopRec() {
+    if (!S.rec) return;
+    const sm = S.rec.samples;
+    S.take = sm.length > 1 ? { samples: sm, dur: (sm.length - 1) * STEP } : null;
+    S.rec = null;
+    renderRec(); renderSteps(); save();
+  }
+  function startPlay() { if (!S.take) return; S.play = { t0: performance.now() / 1000 }; renderRec(); }
+  function stopPlay() { if (!S.play) return; S.play = null; S.pos = S.tgt.slice(); S.vel = [0, 0]; renderRec(); }
+  function sampleAt(sm, tau) {
+    const f = Math.max(0, Math.min(sm.length - 1, tau / STEP)), i = Math.floor(f), u = f - i;
+    const a = sm[i], b = sm[Math.min(i + 1, sm.length - 1)];
+    return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+  }
+  $('recBtn').onclick = () => (S.rec ? stopRec() : startRec());
+  $('playBtn').onclick = () => (S.play ? stopPlay() : startPlay());
+  $('play3').onclick = () => (S.play ? stopPlay() : startPlay());
+  $('clearBtn').onclick = () => { S.rec = null; S.take = null; stopPlay(); renderRec(); renderSteps(); save(); };
+  function renderRec() {
+    $('recBtn').textContent = S.rec ? t('rec_stop') : t('rec_start');
+    const pl = S.play ? t('rec_play_stop') : t('rec_play');
+    $('playBtn').textContent = pl; $('play3').textContent = pl;
+    $('playBtn').disabled = $('play3').disabled = !S.take || !!S.rec;
+    $('clearBtn').disabled = !S.take && !S.rec;
+    const st = $('status');
+    st.className = 'status' + (S.rec ? ' rec' : '');
+    st.textContent = S.rec ? t('st_rec') : S.play ? t('st_play') : S.take ? t('st_done', { t: S.take.dur.toFixed(1) }) : t('st_idle');
+    if (!S.rec && !S.play) $('timer').textContent = `${(S.take ? S.take.dur : 0).toFixed(1)} s`;
+  }
+
+  // ---------- ドラッグ ----------
+  let drag = null;
+  function viewMap() {
+    const c = $('view'), r = c.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    const w = r.width * dpr, h = r.height * dpr;
+    V.sc = Math.min(w / (2 * VX), h / (VZT - VZB)); V.ox = w / 2; V.oy = h - (-VZB) * V.sc - 4 * dpr;
+  }
+  function viewToDelta(ev) {   // 画面 → 組立座標（mm）
+    viewMap();
+    const c = $('view'), r = c.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    const px = (ev.clientX - r.left) * dpr, py = (ev.clientY - r.top) * dpr;
+    return [(px - V.ox) / V.sc, (V.oy - py) / V.sc];
+  }
+  $('view').addEventListener('pointerdown', (ev) => {
+    if (S.phase !== 2 || S.play) return;
+    const m = viewToDelta(ev);
+    drag = { c: 'view', off: [S.tgt[0] - m[0], S.tgt[1] - m[1]] };   // つかんだ所からの相対で動かす
+    try { $('view').setPointerCapture(ev.pointerId); } catch {}
+    $('view').classList.add('drag');
+  });
+  $('pad').addEventListener('pointerdown', (ev) => {
+    if (S.phase !== 2 || S.play) return;
+    drag = { c: 'pad' }; try { $('pad').setPointerCapture(ev.pointerId); } catch {}
+    movePad(ev);
+  });
+  function movePad(ev) {
+    padMap();
+    const c = $('pad'), r = c.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    const px = (ev.clientX - r.left) * dpr, py = (ev.clientY - r.top) * dpr;
+    S.tgt = clampIn((px - P.ox) / P.sx, (P.oy - py) / P.sz);
+  }
+  window.addEventListener('pointermove', (ev) => {
+    if (!drag) return;
+    if (drag.c === 'pad') return movePad(ev);
+    const m = viewToDelta(ev);
+    S.tgt = clampIn(m[0] + drag.off[0], m[1] + drag.off[1]);
+  });
+  window.addEventListener('pointerup', () => { drag = null; $('view').classList.remove('drag'); });
+
+  // ---------- ループ ----------
+  function frame() {
+    const now = performance.now();
+    let dt = Math.min(0.05, (now - S.last) / 1000); S.last = now;
+    let pos;
+    if (S.play) {
+      const tau = now / 1000 - S.play.t0;
+      if (tau > S.take.dur + 0.4) stopPlay();
+      else { pos = sampleAt(S.take.samples, tau); $('timer').textContent = `${Math.min(tau, S.take.dur).toFixed(1)} s`; }
+    }
+    if (!pos) {
+      S.acc += dt;
+      while (S.acc >= SUB) {
+        S.acc -= SUB; stepFollow(SUB);
+        if (S.rec) {
+          S.rec.t += SUB; S.rec.acc += SUB;
+          if (S.rec.acc >= STEP - 1e-9) { S.rec.acc -= STEP; S.rec.samples.push(S.pos.slice()); }
+        }
+      }
+      if (S.rec) $('timer').textContent = `${S.rec.t.toFixed(1)} s`;
+      pos = S.phase === 1 ? [0, LK.dzHorizontal] : S.pos;
+    }
+    drawView(pos); drawPad(pos);
+    $('lagOut').textContent = S.play ? '' : t('lag', { d: Math.hypot(S.tgt[0] - S.pos[0], S.tgt[1] - S.pos[1]).toFixed(1) });
+    const R = LK.solve(pos[0], pos[1], 1), Lf = LK.solve(pos[0], pos[1], -1);
+    if (R && Lf) $('armOut').textContent = t('arms', { r: fmtDeg(R.t), l: fmtDeg(Lf.t) });
+    requestAnimationFrame(frame);
+  }
+  const fmtDeg = (rad) => { const v = rad * 180 / Math.PI; return (v >= 0 ? '+' : '') + v.toFixed(0); };
+
+  // ---------- 描画: リンク付きビーバー（組立座標、実寸） ----------
+  const V = { ox: 0, oy: 0, sc: 1 };
+  const VZT = 150, VZB = -6, VX = 95;
+  function fit(c) {
+    const r = c.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    const w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h);
+    return { g, w, h, dpr };
+  }
+  const CC = 97;   // カバー中心の高さ（組立座標）
+  function drawView(pos) {
+    const { g, w, h, dpr } = fit($('view'));
+    viewMap();
+    const X = (x) => V.ox + x * V.sc, Y = (z) => V.oy - z * V.sc, s = V.sc;
+    const [dx, dz] = pos;
+    const mute = css('--mute'), ink = css('--ink');
+    const body = '#9a6236', dark = '#6b4122', cream = '#e8d2b4';
+    const line = (pts, col, wd) => { g.strokeStyle = col; g.lineWidth = wd; g.lineCap = 'round'; g.beginPath(); pts.forEach(([x, z], i) => (i ? g.lineTo(X(x), Y(z)) : g.moveTo(X(x), Y(z)))); g.stroke(); };
+    const dot = (x, z, rr, col) => { g.fillStyle = col; g.beginPath(); g.arc(X(x), Y(z), rr, 0, Math.PI * 2); g.fill(); };
+    const ell = (x, z, rx, rz, col) => { g.fillStyle = col; g.beginPath(); g.ellipse(X(x), Y(z), rx * s, rz * s, 0, 0, Math.PI * 2); g.fill(); };
+
+    // プレート
+    g.fillStyle = css('--bed'); g.fillRect(0, Y(0), w, 5 * dpr);
+    // ヘッド（プリンタ）の影
+    g.fillStyle = css('--head'); rr(g, X(dx - 38), Y(dz + 148), 76 * s, 92 * s, 8 * dpr); g.fill();
+    // 下半身（プレートに固定）
+    const Hr = LK.H;
+    g.save(); g.translate(X(22), Y(16)); g.rotate(-0.5); g.fillStyle = '#4b2e18'; g.beginPath(); g.ellipse(0, 0, 16 * s, 7 * s, 0, 0, Math.PI * 2); g.fill(); g.restore();
+    for (const sd of [-1, 1]) { line([[sd * 12, 4], [sd * 13, 26]], dark, 7 * s); g.fillStyle = dark; rr(g, X(sd * 12 - 9), Y(5), 18 * s, 5 * s, 2 * dpr); g.fill(); }
+    ell(0, 30, 27, 19, body); ell(0, 28, 15, 12, cream);
+    // お腹の板（ヘッドと一緒に動く）
+    g.fillStyle = body; rr(g, X(dx - 30), Y(dz + 100), 60 * s, 48 * s, 10 * dpr); g.fill();
+    ell(dx, dz + 72, 17, 18, cream);
+    // 腕とリンク
+    for (const sd of [1, -1]) {
+      const q = LK.solve(dx, dz, sd); if (!q) continue;
+      line([q.A, q.H], '#7a4a28', 4 * s);                                   // リンク（腰 → 肘）
+      const hand = [q.S[0] + sd * 40 * Math.cos(q.t), q.S[1] + 40 * Math.sin(q.t)];
+      line([q.S, hand], dark, 7 * s);                                        // 腕
+      dot(hand[0], hand[1], 5.5 * s, dark);
+      dot(q.A[0], q.A[1], 2.2 * s, cream); dot(q.S[0], q.S[1], 2.6 * s, cream); dot(q.H[0], q.H[1], 2.2 * s, cream);
+      if (S.phase === 1) {   // 水平のガイド
+        g.setLineDash([4 * dpr, 4 * dpr]); line([q.S, [q.S[0] + sd * 46, q.S[1]]], mute, 1 * dpr); g.setLineDash([]);
+      }
+    }
+    // 頭（カバーの顔）
+    const hx = dx, hz = dz + 118;
+    for (const sd of [-1, 1]) dot(hx + sd * 17, hz + 17, 7 * s, dark);
+    ell(hx, hz, 24, 21, body);
+    for (const sd of [-1, 1]) dot(hx + sd * 8, hz + 5, 2.6 * s, '#1d1d1f');
+    ell(hx, hz - 7, 10, 7, cream); ell(hx, hz - 3.5, 3.6, 2.4, '#1d1d1f');
+    g.fillStyle = '#fff'; g.fillRect(X(hx - 3), Y(hz - 9), 6 * s, 5.5 * s);
+    // 動ける範囲（カバー中心がこの中を動く）
+    if (S.phase === 2) {
+      g.fillStyle = css('--safe'); g.strokeStyle = css('--safe-line'); g.lineWidth = 1.5 * dpr; g.globalAlpha = 0.9;
+      g.beginPath();
+      const N = 48, pts = [];
+      for (let i = 0; i <= N; i++) { const z = -F.z_amp + 2 * F.z_amp * i / N; pts.push([lim(z), z]); }
+      pts.forEach(([x, z], i) => (i ? g.lineTo(X(x), Y(CC + z)) : g.moveTo(X(x), Y(CC + z))));
+      for (let i = N; i >= 0; i--) g.lineTo(X(-pts[i][0]), Y(CC + pts[i][1]));
+      g.closePath(); g.fill(); g.stroke(); g.globalAlpha = 1;
+    }
+    // 手（ドラッグの目標）と、カバー中心
+    if (S.phase === 2 && !S.play) {
+      const lag = Math.hypot(S.tgt[0] - dx, S.tgt[1] - dz);
+      if (lag > 0.3) { g.setLineDash([3 * dpr, 3 * dpr]); line([[dx, CC + dz], [S.tgt[0], CC + S.tgt[1]]], mute, 1 * dpr); g.setLineDash([]); }
+      g.strokeStyle = ink; g.lineWidth = 2 * dpr; g.fillStyle = 'rgba(255,255,255,.85)';
+      g.beginPath(); g.arc(X(S.tgt[0]), Y(CC + S.tgt[1]), 9 * dpr, 0, Math.PI * 2); g.fill(); g.stroke();
+    }
+    dot(dx, CC + dz, 3.5 * dpr, css('--accent'));
+    // 数値
+    g.fillStyle = mute; g.font = `${12 * dpr}px system-ui`; g.textAlign = 'left';
+    const zn = znom();
+    g.fillText(`dx ${dx.toFixed(1)}  dz ${dz.toFixed(1)}` + (Number.isFinite(zn) ? `   →  X ${(xbase() + dx).toFixed(2)}  Z ${(zn + dz).toFixed(2)}` : ''), 10 * dpr, 18 * dpr);
+  }
+  function rr(g, x, y, w, h, r) {
+    g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+    g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+  }
+
+  // ---------- 描画: dx-dz の操作パッド（縦を拡大） ----------
+  const P = { ox: 0, oy: 0, sx: 1, sz: 1 };
+  const PXR = F.x_amp + 3, PZR = F.z_amp + 1.5;
+  function padMap() {   // 画面の大きさから毎回決める（描画を待たない）
+    const c = $('pad'), r = c.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    const w = r.width * dpr, h = r.height * dpr, pad = 10 * dpr;
+    P.sx = (w - 2 * pad) / (2 * PXR); P.sz = (h - 2 * pad) / (2 * PZR); P.ox = w / 2; P.oy = h / 2;
+  }
+  function drawPad(pos) {
+    if (S.phase !== 2) return;
+    const { g, w, h, dpr } = fit($('pad'));
+    const xr = PXR, zr = PZR;
+    padMap();
+    const X = (x) => P.ox + x * P.sx, Y = (z) => P.oy - z * P.sz;
+    g.strokeStyle = css('--line'); g.lineWidth = 1 * dpr;
+    g.beginPath(); g.moveTo(X(-xr), Y(0)); g.lineTo(X(xr), Y(0)); g.moveTo(X(0), Y(-zr)); g.lineTo(X(0), Y(zr)); g.stroke();
+    g.fillStyle = css('--safe'); g.strokeStyle = css('--safe-line');
+    g.beginPath();
+    const N = 48, pts = [];
+    for (let i = 0; i <= N; i++) { const z = -F.z_amp + 2 * F.z_amp * i / N; pts.push([lim(z), z]); }
+    pts.forEach(([x, z], i) => (i ? g.lineTo(X(x), Y(z)) : g.moveTo(X(x), Y(z))));
+    for (let i = N; i >= 0; i--) g.lineTo(X(-pts[i][0]), Y(pts[i][1]));
+    g.closePath(); g.fill(); g.stroke();
+    // 録った軌跡
+    const sm = S.rec ? S.rec.samples : S.take ? S.take.samples : null;
+    if (sm && sm.length > 1) {
+      g.strokeStyle = S.rec ? css('--rec') : css('--accent'); g.globalAlpha = 0.5; g.lineWidth = 1.2 * dpr;
+      g.beginPath(); sm.forEach(([x, z], i) => (i ? g.lineTo(X(x), Y(z)) : g.moveTo(X(x), Y(z)))); g.stroke(); g.globalAlpha = 1;
+    }
+    g.fillStyle = css('--mute'); g.font = `${10 * dpr}px system-ui`;
+    g.textAlign = 'right'; g.fillText(`dx ±${F.x_amp}`, w - 6 * dpr, Y(0) - 4 * dpr);
+    g.textAlign = 'left'; g.fillText(`dz +${F.z_amp}`, X(0) + 4 * dpr, 12 * dpr); g.fillText(`−${F.z_amp}`, X(0) + 4 * dpr, h - 4 * dpr);
+    if (!S.play) { g.strokeStyle = css('--ink'); g.lineWidth = 1.5 * dpr; g.beginPath(); g.arc(X(S.tgt[0]), Y(S.tgt[1]), 6 * dpr, 0, Math.PI * 2); g.stroke(); }
+    g.fillStyle = css('--accent'); g.beginPath(); g.arc(X(pos[0]), Y(pos[1]), 5 * dpr, 0, Math.PI * 2); g.fill();
+  }
+
+  // ---------- 3. G-code ----------
+  function params() {
+    const sp = speed();
+    return { lang: I.lang, figure: 'beaver', z_nom: znom(), x_base: xbase(), x_amp: F.x_amp, z_amp: F.z_amp,
+      x_feed: sp.x, z_feed: sp.z, acc: sp.a, setup: false };
+  }
+  function buildGcode() {
+    const p = params(), fm = D.fmt, sm = S.take.samples, sp = speed();
+    const L = [
+      `; A1 Dancer (beaver) — ${t('title_rec', { t: S.take.dur.toFixed(1) })}`,
+      I.lang === 'en' ? '; no extrusion / heaters & fans OFF / no G28, leveling or wiping / Y (bed) does not move'
+        : '; 押出なし / ヒーター・ファンOFF / G28・レベリング・清掃なし / Y（ベッド）は動かさない',
+      `; Z(arms horizontal)=${zh().toFixed(2)} Z_nom=${fm(p.z_nom, 2)} X_base=${fm(p.x_base, 2)} Xfeed<=${sp.x} Zfeed<=${sp.z} acc=${sp.a} step=${STEP}s`,
+      'M104 S0', 'M140 S0', 'M106 P1 S0', 'M106 P2 S0', 'M106 P3 S0', 'G90',
+      `M204 S${sp.a}`,
+      `G1 X${fm(p.x_base, 2)} Z${fm(p.z_nom, 2)} F300`, 'M400',
+    ];
+    const lead = Math.max(0, Math.min(60, num('lead') || 0));
+    if (lead > 0) L.push(`G4 P${Math.round(lead * 1000)}`);
+    // 録り始めの位置へ（ゆっくり）
+    const X = (dx) => fm(p.x_base + dx, 2), Z = (dz) => fm(p.z_nom + dz, 2);
+    let cur = [0, 0];
+    if (Math.hypot(sm[0][0], sm[0][1]) > 0.005) { L.push(`G1 X${X(sm[0][0])} Z${Z(sm[0][1])} F${Math.min(sp.z, 600)}`); cur = sm[0]; }
+    // 0.1 秒ごとの点を、その時間で着く速さの G1 に。止まっている所は G4 にまとめる
+    let wait = 0;
+    const flushWait = () => { if (wait > 0) { L.push(`G4 P${Math.round(wait * 1000)}`); wait = 0; } };
+    for (let i = 1; i < sm.length; i++) {
+      const a = cur, b = sm[i];
+      const ddx = b[0] - a[0], ddz = b[1] - a[1], dist = Math.hypot(ddx, ddz);
+      if (dist < 0.01) { wait += STEP; continue; }
+      flushWait();
+      let f = dist / STEP * 60;
+      f = Math.min(f, sp.x);
+      if (Math.abs(ddz) > 1e-6) f = Math.min(f, sp.z * dist / Math.abs(ddz));
+      L.push(`G1 X${X(b[0])} Z${Z(b[1])} F${Math.max(1, Math.round(f))}`);
+      cur = b;
+    }
+    flushWait();
+    if (Math.hypot(cur[0], cur[1]) > 0.005) L.push(`G1 X${X(0)} Z${Z(0)} F${Math.min(sp.z, 600)}`);
+    L.push('M400');
+    return { p, lines: L };
+  }
+  function build3() {
+    const ul = $('msgs'); ul.innerHTML = '';
+    const add = (c, m) => { const li = document.createElement('li'); li.className = c; li.textContent = (c === 'ok' ? '✓ ' : '✕ ') + m; ul.appendChild(li); };
+    $('saveBtn').disabled = true;
+    if (!S.take) { add('bad', t('p3_none')); $('gcode').textContent = ''; return; }
+    let r;
+    try {
+      r = buildGcode();
+      const errs = D.validate(Object.assign({}, r.p, { setup: true }));
+      if (errs.length) throw new Error(errs.join(' / '));
+      D.check(r.p, r.lines);
+      add('ok', t('p3_ok'));
+      $('saveBtn').disabled = false;
+    } catch (e) { add('bad', t('safety_stop') + e.message); }
+    $('sLen').textContent = `${S.take.dur.toFixed(1)} s`;
+    $('sLines').textContent = r ? r.lines.length : '–';
+    $('gcode').textContent = r ? r.lines.join('\n') : '';
+    $('v3').textContent = '';
+  }
+  $('lead').addEventListener('input', () => { if (S.phase === 3) build3(); save(); });
+  function download(name, text) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+  $('saveBtn').onclick = () => {
+    const r = buildGcode(); D.check(r.p, r.lines);
+    download(`dance_rec_z${zh().toFixed(1)}_${S.take.dur.toFixed(0)}s.gcode`, r.lines.join('\n') + '\n');
+  };
+  $('setupBtn').onclick = () => {
+    const sp = speed();
+    const p = Object.assign(params(), { x_amp: F.def_x_amp, z_amp: F.def_z_amp, setup: true });
+    const r = D.build(p); D.check(p, r.lines);
+    download(`setup_beaver_z${zh().toFixed(1)}.gcode`, r.lines.join('\n') + '\n');
+  };
+
+  // ---------- 保存・言語 ----------
+  const STORE = 'a1dancer.rec.v1';
+  function save() {
+    try {
+      localStorage.setItem(STORE, JSON.stringify({ zh: $('zh').value, xbase: $('xbase').value, speed: $('speed').value, lead: $('lead').value,
+        take: S.take ? S.take.samples.map(([x, z]) => [Math.round(x * 1000) / 1000, Math.round(z * 1000) / 1000]) : null }));
+    } catch {}
+  }
+  function load() {
+    try {
+      const s = JSON.parse(localStorage.getItem(STORE) || 'null'); if (!s) return;
+      if (s.zh != null) $('zh').value = s.zh;
+      if (s.xbase) $('xbase').value = s.xbase;
+      if (SPEEDS[s.speed]) $('speed').value = s.speed;
+      if (s.lead != null) $('lead').value = s.lead;
+      if (Array.isArray(s.take) && s.take.length > 1) {
+        const sm = s.take.map(([x, z]) => clampIn(+x, +z));
+        S.take = { samples: sm, dur: (sm.length - 1) * STEP };
+      }
+    } catch {}
+  }
+  function applyLang() { I.apply(); $('lang').value = I.lang; check1(); renderRec(); renderSteps(); if (S.phase === 3) build3(); }
+  $('lang').addEventListener('change', () => { I.set($('lang').value); applyLang(); });
+
+  load();
+  applyLang();
+  setPhase(1);
+  requestAnimationFrame(frame);
+  window.A1Rec = { S, LK, OFF, buildGcode, setPhase, clampIn, stepFollow, STEP };   // 確認用
+})();
+</script>
+</body>
+</html>
